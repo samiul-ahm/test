@@ -99,6 +99,7 @@ enum TimelineEventType {
   escalated
   shared
   merged
+  duplicate_merged
   owner_reassigned
   priority_changed
   task_started

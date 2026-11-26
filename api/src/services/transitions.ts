@@ -174,7 +174,9 @@ export async function applyComplaintTransition(user: SessionUser, trackingId: st
     const outcome = to === COMPLAINT_STATUS.CLOSED ? (closingSubmitted ? "Rejected" : payload.outcome ?? null) : complaint.outcome;
     const resolutionText = to === COMPLAINT_STATUS.CLOSED && outcome === "Resolved" ? payload.resolutionText! : complaint.resolutionText;
     const resolutionReason = to === COMPLAINT_STATUS.CLOSED && outcome === "Rejected" ? payload.reason! : complaint.resolutionReason;
-    const resumeStatus = to === COMPLAINT_STATUS.NEEDS_INFO ? complaint.status : from === COMPLAINT_STATUS.NEEDS_INFO ? null : complaint.resumeStatus;
+    const resumeStatus = to === COMPLAINT_STATUS.NEEDS_INFO
+      ? complaint.status === "Submitted" ? "Triaged" : complaint.status
+      : from === COMPLAINT_STATUS.NEEDS_INFO ? null : complaint.resumeStatus;
     const actualDbStatus = statusToDb[statusAfter];
     const changed = await tx.complaint.updateMany({
       where: { id: complaint.id, status: complaint.status },

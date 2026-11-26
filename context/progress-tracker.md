@@ -2,11 +2,11 @@
 
 # Progress Tracker
 
-**Last updated:** 2026-11-20
+**Last updated:** 2026-11-22
 **Current phase:** Phase 4 — CCM, Merging and Anonymity
-**Current feature:** 11 — CCM Queue and Merging — Full UI
-**Overall status:** Features 01–10 complete; Feature 07 preview route was removed during Feature 08
-**Progress:** 10 / 21 features complete
+**Current feature:** 13 — Identity Reveal — Choose, Change and Reset
+**Overall status:** Features 01–12 complete; Feature 07 preview route was removed during Feature 08
+**Progress:** 12 / 21 features complete
 
 ---
 
@@ -38,6 +38,10 @@ Feature 10 is complete. Delegation and task reassignment enforce explicit compon
 
 2026-11-20 ownership UI refinement: Added separate Academic and Administration filters to the Share + Subtasks dialog. Category switching preserves selections, which display in separate category groups with remove controls. Component results scroll within the dialog on narrow screens. `npm run build` and `git diff --check` pass.
 
+2026-11-22 Feature 12 Forward UI refinement: Replaced the plain CCM destination select with a searchable single-choice dropdown grouped by Academic and Administration. Each option displays its component and active Senior Resolver title, and the selected destination previews the new Owner before the existing forward action. Server queue options now include only routing fields needed by this control. Forward ownership and CCM access behavior are unchanged.
+
+2026-11-22 Feature 12 Merge picker refinement: Replaced the native survivor complaint select with a responsive searchable modal. CCM can search candidate tracking IDs, titles, components, and statuses; each result shows its status and co-signer count. Selecting a candidate previews it in the review panel, where the existing separate Merge duplicate action must still be confirmed. Merge behavior and permissions are unchanged.
+
 2026-11-20 follow-up: Shared complaint status now follows the slowest task: any Assigned task keeps the complaint Assigned; the complaint becomes In progress after all tasks have started and Resolution proposed after all tasks have proposed. Resolvers can progress their own tasks independently while the complaint state waits for all tasks. Task-level events use dedicated timeline types. Regression coverage checks the aggregate status rule. `npm test` (81 shared tests and all 6 API test files) and `npm run build` pass.
 
 Delegation rework correction (2026-11-20): Owner rework now resets proposed task states to `In progress` in the same transaction as the complaint status, notifies affected task assignees, and retains Owner supervisory task/ownership controls. The API and read model block direct Owner resolution proposals when delegated tasks exist. Workspace build passes; tests were not run.
@@ -58,7 +62,8 @@ Resolver and role identity display (2026-11-20): Authorized complaint readers no
 - [x] **08** Triage and Resolution — Logic — complete
 - [x] **09** Delegation, Forward, Escalate and Share — Full UI — complete
 - [x] **10** Ownership Changes — Logic — complete
-- [ ] **11** CCM Queue and Merging — Full UI — next
+- [x] **11** CCM Queue and Merging — Full UI — complete
+- [ ] **12** CCM Queue and Merging — Logic — next
 
 Feature 06 — Done when:
 - [x] Access policy tests cover Complainer, Viewer, Assigned Resolver, Owner, CCM, Admin, identity grant, and unrelated-user denial
@@ -158,13 +163,19 @@ Implementation note (2026-11-19): Added server-authorized delegate, reassign, fo
 ### Phase 4 — CCM, Merging and Anonymity
 
 **11 CCM Queue and Merging — Full UI**
-- [ ] Queue, forward, merge, and reject states visible with mock data
-- [ ] AI routing placeholder hidden (feature-flagged off, not built)
-- [ ] Person confirmed the visuals
+- [x] Queue, forward, merge, and reject states visible with mock data
+- [x] AI routing placeholder hidden (feature-flagged off, not built)
+- [x] Person confirmed the visuals (2026-11-21)
+
+Implementation note (2026-11-21): Added the role-gated `/ccm/queue` mock UI with a selectable case list, already-raised badges, co-signer counts, case details, priority and due-date preview, forwarding to Academic or Administration components, cross-component merge candidate review, rejection reason, and local action feedback. Per the person's direction, merge UI is limited to the CCM queue; the non-CCM Owner merge preview was removed, and the merged-case detail display is deferred to Feature 12. CCM actions are local previews; Feature 12 connects them to the API. The AI routing placeholder remains hidden while the feature is off. The web production build passes. The person confirmed the visuals (2026-11-21).
 
 **12 CCM Queue and Merging — Logic**
-- [ ] Not sure case goes student → CCM → component owner end to end
-- [ ] Tests: CCM keeps only non-content metadata after forwarding, `original_component_id` never changes after first set, merge adds a co-signer, merged cases count as not overdue
+- [x] Not sure case goes student → CCM → component owner end to end
+- [x] Tests: CCM keeps only non-content metadata after forwarding, `original_component_id` never changes after first set, merge adds a co-signer, merged cases count as not overdue
+
+Implementation note (2026-11-21): Connected `/ccm/queue` to the CCM-only API, including queue data, component options, merge candidates, priority and due-date triage, forwarding, more-information requests, rejection, and merge actions. Forwarding sets `original_component_id` only once and exposes a strict routing/status metadata projection to CCM after ownership transfers. Merge preserves duplicate history, links the survivor, adds a flagged complainer as an anonymous-aware co-signer with a pending reveal grant when needed, and treats merged cases as not overdue. Added `complaint_routed` and `duplicate_flagged` analytics events. API integration coverage verifies submission through CCM routing, metadata-only access, repeated routing, co-signing, more-info resumption, Owner merge, and overdue handling. `npm test` and `npm run build` pass.
+
+2026-11-22 Feature 12 merge visibility follow-up: The survivor keeps its Owner. Merges add a timeline event to both complaints. The permission-checked survivor view shows duplicate readers the tracking ID, status, Owner role/title, component and status for each task, and the resolution message when present. Assignees, due dates, remarks, rejection reason, description, attachments, timeline, and complainer identity remain hidden. The notification list, unread badge, and Feature 12 triage/merge alerts are deferred to Feature 17 in Phase 7; existing notification records and workflow writes from earlier features remain in place until then. Production builds passed before the task-status update; no tests or builds were run for the resolution-message update.
 
 **13 Identity Reveal — Choose, Change and Reset** — UI + logic
 - [ ] Tests prove only the granted resolver sees identity (not Owner, other resolvers, CCM, Admin) across detail, list, notifications, exports, analytics
@@ -196,6 +207,7 @@ Implementation note (2026-11-19): Added server-authorized delegate, reassign, fo
 - [ ] Test inspects every email body and finds no complaint content or identity
 - [ ] Email failure does not fail the triggering action
 - [ ] All earlier notification calls (Features 04, 10, 12, 13, 14, 16) moved onto `services/notifications.ts`
+- [ ] Feature 12 triage alerts notify complaint participants after a case status change; merge alerts notify duplicate and survivor participants, Owners, and assigned resolvers, with the relevant complaint link and status only
 - [ ] Person confirmed the visuals
 
 **18 AI Writing Assistant** — UI + logic
@@ -231,12 +243,12 @@ Implementation note (2026-11-19): Added server-authorized delegate, reassign, fo
 | 1 | Foundation and App Shell | 01–02 | 2 / 2 |
 | 2 | Submit and Track | 03–06 | 4 / 4 |
 | 3 | Resolver Workflow | 07–10 | 4 / 4 |
-| 4 | CCM, Merging and Anonymity | 11–13 | 0 / 3 |
+| 4 | CCM, Merging and Anonymity | 11–13 | 2 / 3 |
 | 5 | Close-out: Feedback, Reopen and Appeal | 14 | 0 / 1 |
 | 6 | Administration | 15–16 | 0 / 2 |
 | 7 | Notifications, AI, Public View and Analytics | 17–20 | 0 / 4 |
 | 8 | Hardening | 21 | 0 / 1 |
-| **Total** | | | **10 / 21** |
+| **Total** | | | **12 / 21** |
 
 ---
 
@@ -269,6 +281,7 @@ Implementation note (2026-11-19): Added server-authorized delegate, reassign, fo
 - **2026-11-19** — Feature 04: university-level Academic components have no parent and no children; orphan attachment cleanup runs hourly via `node-cron`.
 - **2026-11-19** — Feature 06: list scope comes from the signed-in user's complaint relationships; identity is read through a separate audited detail request; an active identity grant provides read-only case access to the chosen resolver. TanStack Query owns browser server state, and its cache clears when the account changes.
 - **2026-11-19** — Feature 10: delegation and task reassignment require an explicit matching `delegation_rules` row. Share assigns each component's Senior Resolver to its task; the highest-ranked involved Senior Resolver owns the complaint. Forward and escalation revoke former shared viewers and task assignees; escalation retains read-only access only for the previous Owner.
+- **2026-11-21** — Feature 11 UI: merge controls are limited to the CCM queue; merged-case detail display is deferred to Feature 12. No Academic or Administration Owner merge preview.
 
 ---
 

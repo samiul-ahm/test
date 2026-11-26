@@ -5,6 +5,11 @@ import {
   attachmentDownloadResponseSchema,
   complaintDetailResponseSchema,
   complaintIdentityResponseSchema,
+  ccmQueueResponseSchema,
+  ccmMergeCandidatesResponseSchema,
+  ccmRoutedMetadataResponseSchema,
+  ccmTriageRequestSchema,
+  ccmTriageResponseSchema,
   complaintListResponseSchema,
   complaintSubmissionResponseSchema,
   complaintTransitionRequestSchema,
@@ -16,7 +21,10 @@ import {
   forwardComplaintRequestSchema,
   shareComplaintRequestSchema,
   ownershipComponentOptionsResponseSchema,
+  mergeComplaintRequestSchema,
+  mergeComplaintResponseSchema,
   dashboardSummaryResponseSchema,
+  mergedComplaintSummaryResponseSchema,
   type ComplaintListQuery,
   type ComplaintTransitionRequest,
   type ComplaintRemarkRequest,
@@ -65,6 +73,10 @@ export async function getComplaints(filters: ComplaintListQuery, signal?: AbortS
 
 export async function getComplaintDetail(trackingId: string, signal?: AbortSignal) {
   return complaintDetailResponseSchema.parse(await apiRequest<unknown>(`/complaints/${encodeURIComponent(trackingId)}`, {}, signal));
+}
+
+export async function getMergedComplaintSummary(trackingId: string, signal?: AbortSignal) {
+  return mergedComplaintSummaryResponseSchema.parse(await apiRequest<unknown>(`/complaints/${encodeURIComponent(trackingId)}/merge-status`, {}, signal));
 }
 
 export async function transitionComplaint(trackingId: string, input: ComplaintTransitionRequest) {
@@ -118,6 +130,34 @@ export async function shareComplaint(trackingId: string, input: ShareComplaintRe
 
 export async function getComplaintIdentity(trackingId: string, signal?: AbortSignal) {
   return complaintIdentityResponseSchema.parse(await apiRequest<unknown>(`/complaints/${encodeURIComponent(trackingId)}/identity`, {}, signal));
+}
+
+export async function getCcmQueue(signal?: AbortSignal) {
+  return ccmQueueResponseSchema.parse(await apiRequest<unknown>("/ccm/queue", {}, signal));
+}
+
+export async function getCcmMergeCandidates(trackingId: string, signal?: AbortSignal) {
+  return ccmMergeCandidatesResponseSchema.parse(await apiRequest<unknown>(`/ccm/queue/${encodeURIComponent(trackingId)}/merge-candidates`, {}, signal));
+}
+
+export async function getCcmRoutedMetadata(signal?: AbortSignal) {
+  return ccmRoutedMetadataResponseSchema.parse(await apiRequest<unknown>("/ccm/routed-metadata", {}, signal));
+}
+
+export async function setCcmPriority(trackingId: string, priority: "Low" | "Medium" | "High" | "Critical") {
+  const csrfToken = await getCsrfToken();
+  const response = await apiRequest<unknown>(`/ccm/queue/${encodeURIComponent(trackingId)}/triage`, {
+    method: "POST", headers: { "X-CSRF-Token": csrfToken }, body: JSON.stringify(ccmTriageRequestSchema.parse({ priority })),
+  });
+  return ccmTriageResponseSchema.parse(response);
+}
+
+export async function mergeComplaint(trackingId: string, survivorTrackingId: string) {
+  const csrfToken = await getCsrfToken();
+  const response = await apiRequest<unknown>(`/complaints/${encodeURIComponent(trackingId)}/merge`, {
+    method: "POST", headers: { "X-CSRF-Token": csrfToken }, body: JSON.stringify(mergeComplaintRequestSchema.parse({ survivorTrackingId })),
+  });
+  return mergeComplaintResponseSchema.parse(response);
 }
 
 export async function getAttachmentDownloadUrl(trackingId: string, attachmentId: string) {

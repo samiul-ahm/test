@@ -24,6 +24,9 @@ export const COMPLAINT_STATUSES = [
 ] as const;
 export type ComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
 
+export const COMPLAINT_TASK_STATUSES = ["Assigned", "In progress", "Resolution proposed"] as const;
+export type ComplaintTaskStatus = (typeof COMPLAINT_TASK_STATUSES)[number];
+
 export const COMPLAINT_ROLE = {
   COMPLAINER: "Complainer",
   VIEWER: "Viewer",

@@ -18,6 +18,25 @@ After building any component — update this file with the component name, file 
 
 ## Components
 
+### CCM Queue and Case Review Panel
+
+File: `web/src/pages/CcmQueuePage.tsx` and CCM styles in `web/src/styles.css`
+Last updated: 2026-11-22
+
+| Property | Class / pattern |
+| --- | --- |
+| Background | `.ccm-queue-panel`, `.ccm-stat-card`, `.ccm-case-detail`, and `.ccm-actions-panel` use `var(--color-surface)`; selected queue row uses `var(--color-accent-muted)` |
+| Border | Panels, queue dividers, filters, action previews, and candidate results use `var(--color-border)`; selected candidate uses `var(--color-accent-light)` |
+| Border radius | 14px stat cards, 16px shared panels/dialog, 8–10px controls and callouts, 999px semantic badges |
+| Text — primary | `var(--color-text-primary)`; detail titles use 18px/600, panel headings follow the shared 16px/600 scale, queue titles use 13px/600 |
+| Text — secondary | `var(--color-text-secondary)` for 11–13px explanatory copy; muted token for 10–12px helper text and timestamps |
+| Spacing | 18px panel padding, 15–18px queue rows, 13–17px detail rhythm, 20px dialog padding, compact 8–12px action controls |
+| Hover state | Queue and candidate rows use secondary surface; selected candidate and action tabs use accent-muted; focus uses a 3px accent-light ring |
+| Shadow | Shared `var(--shadow-card)` on stat cards, panels, and the candidate dialog |
+| Accent usage | Accent marks selected case, active action, category, selected candidate, and priority preview; semantic warning/success tokens identify raised flags and co-signers |
+
+**Pattern notes:** The queue stays scannable in a left column while case details and one focused action form appear in a second column. At tablet widths the search field spans the queue header; below 700px the review panel stacks above the queue and below 440px the summary cards stack. The queue and action controls use server data with loading, error, empty, and pending states. Keep AI routing suggestions hidden while that feature is off. Merge review is presented in the CCM queue; non-CCM Owner merge controls are outside this UI scope. Five action tabs share the available width, reflow to three columns on narrow phones, and keep the active state on the accent surface. CCM Forward is a searchable single-choice dropdown grouped by Academic and Administration; each option shows the component and active Senior Resolver title, and a compact preview confirms the chosen Owner before forwarding. The merge picker uses the shared 16px dialog pattern with surface background, border, shadow, 20px padding, and a scrollable bordered results area. Its search field has a 44px minimum height and a visible accent focus ring. Candidate rows use 8px corners and 10px padding; hover uses the secondary surface and selection uses the accent-muted surface with an accent border. Search covers tracking ID, title, component, and status; rows show tracking ID, title, component, status, and co-signer count. CCM confirms the selected survivor in the review panel before the separate merge action. Keep results keyboard-focusable and use the project color tokens.
+
 ### Global Readability Type Scale
 
 File: `web/src/styles.css`
@@ -664,3 +683,23 @@ Last updated: 2026-11-20
 **Pattern notes:** Ownership actions are API-backed and are shown only when the server grants ownership control. Use the responsive action grid: two columns on narrow screens, one column on very small screens, with wrapping labels kept inside the card. Dialogs use the shared panel and button patterns. Share + Subtasks uses two persistent category filters; changing the filter preserves selections, which appear in a separate category-grouped section with remove controls. Keep the component list independently scrollable inside the dialog. Authorized complaint readers see names, component titles, and roles for the Owner and Assigned Resolvers in ownership, people, task, and remark views. Student names remain behind the identity access check. Keep timeline actor labels role-only. After a successful change, refresh complaint data so access and task state match the server.
 
 Share + Subtasks lists active Senior Resolver components from the selected category and shows chosen components separately under Academic and Administration. The selection preserves the complaint's original category. Forward continues to show only components in the complaint's category; ownership options include all categories so task assignments and the current Owner's hierarchy still resolve after a cross-category share.
+
+### Merge Status Summary
+
+Files: `web/src/components/complaints/ComplaintDetailPreview.tsx`, `web/src/pages/MergedComplaintStatusPage.tsx`, and merge styles in `web/src/styles.css`
+Last updated: 2026-11-22
+
+| Property | Class / pattern |
+| --- | --- |
+| Background | Merge summary uses `var(--color-accent-muted)`; status facts use shared `.panel` and `var(--color-surface-secondary)` |
+| Border | `var(--color-accent-light)` for the merge callout; `var(--color-border)` for status facts |
+| Border radius | 12px summary callout, 10px status facts |
+| Text — primary | `var(--color-text-primary)` for merge labels; 12–13px emphasis |
+| Text — secondary | `var(--color-text-secondary)` for status explanation |
+| Spacing | 12–18px panel and row padding |
+| Interactive state | Survivor status link uses accent-dark with underline |
+| Shadow | Shared panel shadow on summary cards |
+| Accent usage | Accent tokens identify merge relationships and unread items; status remains rendered by shared `StatusBadge` |
+| Task status rows | `.merged-status-task-row` uses a 1px `var(--color-border)` border, 10px radius, secondary surface, and 10px 12px padding; `.task-state` uses the existing info foreground token |
+
+**Pattern notes:** The merged duplicate shows a banner linking to a restricted survivor status view. That view reveals survivor tracking ID, current status, Owner role/title, component-labeled task statuses, and the resolution message when present to authorized readers of the duplicate. Task rows wrap on narrow widths and pair the component label with the current status. The view does not show assignees, due dates, remarks, rejection reason, description, attachments, timeline, or complainer identity. The notification list, unread indicator, and merge alerts are deferred to Feature 17 in Phase 7.

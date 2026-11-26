@@ -273,8 +273,8 @@ Builds `/ccm/queue` and the merge experience with mock data.
 
 - `/ccm/queue`: Not sure cases and cross-component duplicate candidates, with "already raised" badges and co-signer counts
 - Per case: priority selector (with due-date preview), forward to a component, merge into another case (candidate picker), reject with reason
-- Merge dialog for Owners (within their component) with the surviving case shown
-- Merged-case display on the detail page ("Merged into …") and co-signer count on the surviving case
+- Per the person's direction (2026-11-21), merge UI in Feature 11 is limited to the CCM queue; no non-CCM Owner merge preview
+- Merged-case display on the detail page ("Merged into …") and co-signer count on the surviving case are deferred to Feature 12 per the person's direction (2026-11-21)
 - Hidden placeholder where AI routing suggestions would go (feature-flagged off, not built)
 
 **Done when:** the queue, forward, merge, and reject states are visible with mock data, and the person has confirmed the visuals.
@@ -292,6 +292,8 @@ Wires CCM triage, routing, and duplicate merging.
 - CCM forward: set `component_id` (and `original_component_id` the first time only), set `owned_by_ccm = false`, owner becomes the component's Senior Resolver, add a `ccm_routing_metadata` viewer (non-content fields only)
 - Merge: Owner within the component, CCM for Not sure and cross-component duplicates. Allowed from `Submitted`, `Triaged`, `Assigned`, `In progress`. Sets `merged_into_id` and status `Merged (duplicate)`. A flagged complaint's complainer becomes a co-signer of the surviving case, keeping their own named/anonymous choice (anonymous co-signers get a `pending` grant)
 - Replace the mocks with API calls
+
+Implementation note (2026-11-21): The CCM queue now uses live API queries and actions. CCM's post-forward projection contains routing/status metadata only; complaint detail, identity, attachments, and general complaint-list access remain unavailable through that relationship. Merges preserve the duplicate's records, add a flagged complainer to the survivor, and create a pending identity grant for an anonymous co-signer. CCM can request more information before triage; student replies resume at `Triaged` so CCM can continue routing.
 
 **Analytics events:** `complaint_routed` (method `ccm`), `duplicate_flagged`
 
@@ -409,6 +411,7 @@ Delivers in-app and email notifications and the overdue job.
 - `services/notifications.ts`: in-app notifications are always created; email goes out through Resend only after the transaction commits and only if `notification_preferences.email` is on. Emails contain tracking ID, a short status line, and a link to `{APP_BASE_URL}/complaints/[id]`, never the description, attachments, or identity
 - A failed email is logged and never rolls back or fails a complaint action
 - Move every earlier in-app notification call (Features 04, 10, 12, 13, 14, 16) onto this service
+- Feature 12 triage alerts notify complaint participants after a case status change. Merge alerts notify duplicate and survivor participants, Owners, and assigned resolvers; each alert links to the relevant complaint and contains status metadata only
 - Hourly overdue job (Flow 7): find overdue open cases without an `overdue_notifications` row for `(complaint_id, due_date)`, insert the row and notify the owner in one transaction
 
 **Analytics events:** `complaint_overdue`

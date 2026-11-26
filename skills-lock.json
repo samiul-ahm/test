@@ -11,6 +11,7 @@
     "imprint": {
       "source": "JavaScript-Mastery-Pro/jsm-agent-skill",
       "commit": "fd85d6ad52a1e73f75a593f1fffd1d18780350e2",
+      
       "sourceType": "github",
       "skillPath": "skills/imprint/SKILL.md",
       "computedHash": "c227055ddb35af7fa8656f6f42ae274c6d67b9159777aa96dae721ec28c378dd"

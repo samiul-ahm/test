@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { COMPLAINT_CATEGORIES, COMPLAINT_ROLES, COMPLAINT_STATUSES, COMPONENT_MEMBER_ROLES, MOCK_USER_ROLES, PRIORITIES, SYSTEM_ROLES } from "./enums.js";
+import { COMPLAINT_CATEGORIES, COMPLAINT_ROLES, COMPLAINT_STATUSES, COMPLAINT_TASK_STATUSES, COMPONENT_MEMBER_ROLES, MOCK_USER_ROLES, PRIORITIES, SYSTEM_ROLES } from "./enums.js";
 
 export const complaintStatusSchema = z.enum(COMPLAINT_STATUSES);
+export const complaintTaskStatusSchema = z.enum(COMPLAINT_TASK_STATUSES);
 export const complaintRoleSchema = z.enum(COMPLAINT_ROLES);
 export const mockUserRoleSchema = z.enum(MOCK_USER_ROLES);
 export const systemRoleSchema = z.enum(SYSTEM_ROLES);
@@ -132,6 +133,63 @@ export const reassignComplaintTaskRequestSchema = z.object({ resolverId: userIdS
 export const forwardComplaintRequestSchema = z.object({ componentId: userIdSchema }).strict();
 export const escalateComplaintRequestSchema = z.object({}).strict();
 export const shareComplaintRequestSchema = z.object({ componentIds: z.array(userIdSchema).min(1).max(10) }).strict();
+export const mergeComplaintRequestSchema = z.object({ survivorTrackingId: trackingIdSchema }).strict();
+export const ccmTriageRequestSchema = z.object({ priority: prioritySchema }).strict();
+export const ccmTriageResponseSchema = z.object({ status: complaintStatusSchema, priority: prioritySchema, dueDate: isoDateSchema }).strict();
+const ccmQueueItemSchema = z.object({
+  id: userIdSchema,
+  trackingId: trackingIdSchema,
+  title: z.string().min(1).max(160),
+  description: z.string().max(20_000),
+  status: complaintStatusSchema,
+  priority: prioritySchema.nullable(),
+  dueDate: isoDateSchema.nullable(),
+  flaggedAlreadyRaised: z.boolean(),
+  coSignerCount: z.number().int().nonnegative(),
+  createdAt: isoDateSchema,
+  updatedAt: isoDateSchema,
+}).strict();
+export const ccmQueueResponseSchema = z.object({
+  items: z.array(ccmQueueItemSchema),
+  components: z.array(z.object({
+    id: userIdSchema,
+    name: z.string().min(1).max(160),
+    category: z.enum(["Academic", "Administration"]),
+    seniorResolverTitle: z.string().min(1).max(120),
+  }).strict()),
+}).strict();
+export const ccmMergeCandidatesResponseSchema = z.object({
+  items: z.array(z.object({
+    id: userIdSchema,
+    trackingId: trackingIdSchema,
+    title: z.string().min(1).max(160),
+    component: z.string().min(1).max(160),
+    status: complaintStatusSchema,
+    coSignerCount: z.number().int().nonnegative(),
+  }).strict()),
+}).strict();
+export const ccmRoutedMetadataResponseSchema = z.object({
+  items: z.array(z.object({
+    trackingId: trackingIdSchema,
+    destination: z.string().min(1).max(160),
+    status: complaintStatusSchema,
+    priority: prioritySchema.nullable(),
+    dueDate: isoDateSchema.nullable(),
+    createdAt: isoDateSchema,
+    updatedAt: isoDateSchema,
+  }).strict()),
+}).strict();
+export const mergeComplaintResponseSchema = z.object({
+  status: z.literal("Merged (duplicate)"),
+  mergedIntoTrackingId: trackingIdSchema,
+}).strict();
+export const mergedComplaintSummaryResponseSchema = z.object({
+  trackingId: trackingIdSchema,
+  status: complaintStatusSchema,
+  ownerRole: z.string().min(1).max(120),
+  tasks: z.array(z.object({ component: z.string().min(1).max(160), status: complaintTaskStatusSchema }).strict()),
+  resolutionText: z.string().max(10_000).nullable(),
+}).strict();
 export const ownershipComponentOptionsResponseSchema = z.object({
   components: z.array(z.object({
     id: userIdSchema,
@@ -182,6 +240,11 @@ export const complaintDetailResponseSchema = z.object({
   canManageOwnership: z.boolean(),
   createdAt: isoDateSchema,
   canRequestIdentity: z.boolean(),
+  mergedInto: z.object({
+    trackingId: trackingIdSchema,
+    status: complaintStatusSchema,
+    ownerRole: z.string().min(1).max(120),
+  }).strict().nullable(),
   timeline: z.array(z.object({
     id: userIdSchema,
     type: z.string().min(1).max(80),

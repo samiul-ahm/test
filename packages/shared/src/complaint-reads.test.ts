@@ -50,6 +50,7 @@ const detailResponse = {
   canManageOwnership: false,
   createdAt: "2026-11-19T10:00:00.000Z",
   canRequestIdentity: false,
+  mergedInto: null,
   timeline: [{
     id: "123e4567-e89b-42d3-a456-426614174002",
     type: "status_changed",

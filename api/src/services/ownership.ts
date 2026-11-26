@@ -3,6 +3,7 @@ import {
   delegateComplaintRequestSchema,
   reassignComplaintTaskRequestSchema,
   forwardComplaintRequestSchema,
+  mergeComplaintRequestSchema,
   shareComplaintRequestSchema,
   dueDateFromPriority,
 } from "@cmp3/shared";
@@ -14,9 +15,11 @@ import { resolveComplaintAccess } from "./access.js";
 type Tx = Prisma.TransactionClient;
 type OwnerContext = {
   id: string;
+  trackingId: string;
   status: ComplaintStatus;
   category: "Academic" | "Administration" | "NotSure";
   componentId: string | null;
+  originalComponentId: string | null;
   ownerUserId: string | null;
   ownerComponentId: string | null;
   ownedByCcm: boolean;
@@ -40,7 +43,7 @@ async function loadOwnerContext(tx: Tx, user: SessionUser, trackingId: string) {
   const complaint = await tx.complaint.findUnique({
     where: { trackingId },
     select: {
-      id: true, status: true, category: true, componentId: true, ownerUserId: true,
+      id: true, trackingId: true, status: true, category: true, componentId: true, originalComponentId: true, ownerUserId: true,
       ownerComponentId: true, ownedByCcm: true, isAnonymous: true, priority: true, dueDate: true,
       tasks: { select: { componentId: true } },
     },
@@ -270,6 +273,9 @@ export async function forwardComplaint(user: SessionUser, trackingId: string, in
   const result = await prisma.$transaction(async (tx) => {
     const complaint = await loadOwnerContext(tx, user, trackingId);
     assertOpen(complaint);
+    if (complaint.ownedByCcm && (!complaint.priority || !complaint.dueDate)) {
+      throw new AppError(409, "PRIORITY_REQUIRED", "Set a priority and due date before routing this case");
+    }
     const component = await validateComponent(tx, complaint, parsed.data.componentId);
     if (component.id === complaint.componentId) failPayload("Choose a different component");
     const senior = await seniorResolver(tx, component.id);
@@ -282,11 +288,22 @@ export async function forwardComplaint(user: SessionUser, trackingId: string, in
     await resetIdentityGrant(tx, complaint);
     const updated = await tx.complaint.updateMany({
       where: { id: complaint.id, status: complaint.status, ownerUserId: complaint.ownerUserId },
-      data: { componentId: component.id, ownerComponentId: component.id, ownerUserId: senior.userId, ownedByCcm: false, status: "Triaged" },
+      data: {
+        componentId: component.id,
+        originalComponentId: complaint.originalComponentId ?? component.id,
+        ownerComponentId: component.id,
+        ownerUserId: senior.userId,
+        ownedByCcm: false,
+        status: "Triaged",
+      },
     });
     if (updated.count !== 1) throw new AppError(409, "COMPLAINT_CHANGED", "The complaint changed. Refresh and try again.");
     await appendTimeline(tx, { complaintId: complaint.id, userId: user.id, actorRole: actorRole(user, complaint), type: "forwarded", fromValue: complaint.componentId, toValue: component.id, note: `Forwarded to ${component.name}` });
-    await recordAnalytics(tx, "complaint_forwarded", { category: complaint.category });
+    if (complaint.ownedByCcm) {
+      await recordAnalytics(tx, "complaint_routed", { method: "ccm", category: complaint.category });
+    } else {
+      await recordAnalytics(tx, "complaint_forwarded", { category: complaint.category });
+    }
     const participantIds = await getParticipantIds(tx, complaint.id);
     return { complaintId: complaint.id, recipients: [...participantIds, senior.userId], participantIds, anonymous: complaint.isAnonymous };
   }, { timeout: 8_000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -294,6 +311,77 @@ export async function forwardComplaint(user: SessionUser, trackingId: string, in
   if (result.anonymous) await notifyAfterCommit(result.complaintId, result.participantIds, "identity_reselection_required");
   const { complaintId: _complaintId, recipients: _recipients, participantIds: _participantIds, anonymous: _anonymous, ...response } = result;
   return response;
+}
+
+export async function mergeComplaint(user: SessionUser, trackingId: string, input: unknown) {
+  const parsed = mergeComplaintRequestSchema.safeParse(input);
+  if (!parsed.success) failPayload("Choose the complaint that will survive the merge");
+  const result = await prisma.$transaction(async (tx) => {
+    const duplicate = await loadOwnerContext(tx, user, trackingId);
+    if (!(duplicate.status === "Submitted" || duplicate.status === "Triaged" || duplicate.status === "Assigned" || duplicate.status === "InProgress")) {
+      throw new AppError(409, "INVALID_MERGE_STATUS", "This complaint can no longer be merged");
+    }
+    const survivor = await tx.complaint.findUnique({
+      where: { trackingId: parsed.data.survivorTrackingId },
+      select: {
+        id: true,
+        trackingId: true,
+        componentId: true,
+        status: true,
+      },
+    });
+    if (!survivor || survivor.id === duplicate.id) throw new AppError(400, "INVALID_MERGE_TARGET", "Choose a different existing complaint");
+    if (!(survivor.status === "Submitted" || survivor.status === "Triaged" || survivor.status === "Assigned" || survivor.status === "InProgress")) {
+      throw new AppError(409, "INVALID_MERGE_TARGET", "The surviving complaint must still be open");
+    }
+    if (!duplicate.ownedByCcm && duplicate.componentId !== survivor.componentId) {
+      throw new AppError(400, "CROSS_COMPONENT_MERGE_REQUIRES_CCM", "Only CCM can merge complaints from different components");
+    }
+    const duplicateRecord = await tx.complaint.findUniqueOrThrow({
+      where: { id: duplicate.id },
+      select: {
+        flaggedAlreadyRaised: true,
+        participants: { where: { kind: "complainer" }, take: 1, select: { userId: true, isAnonymous: true } },
+      },
+    });
+    if (duplicateRecord.flaggedAlreadyRaised && duplicateRecord.participants[0]) {
+      const complainer = duplicateRecord.participants[0];
+      const existing = await tx.complaintParticipant.findUnique({ where: { complaintId_userId: { complaintId: survivor.id, userId: complainer.userId } }, select: { id: true } });
+      if (!existing) {
+        const cosigner = await tx.complaintParticipant.create({
+          data: { complaintId: survivor.id, userId: complainer.userId, kind: "cosigner", isAnonymous: complainer.isAnonymous },
+          select: { id: true },
+        });
+        if (complainer.isAnonymous) {
+          await tx.identityRevealGrant.create({ data: { participantId: cosigner.id, status: "pending" } });
+        }
+      }
+    }
+    const now = new Date();
+    const changed = await tx.complaint.updateMany({
+      where: { id: duplicate.id, status: duplicate.status, ownerUserId: duplicate.ownerUserId },
+      data: { status: "MergedDuplicate", mergedIntoId: survivor.id, closedAt: now },
+    });
+    if (changed.count !== 1) throw new AppError(409, "COMPLAINT_CHANGED", "The complaint changed. Refresh and try again.");
+    await tx.complaintTimelineEvent.create({ data: {
+      complaintId: duplicate.id,
+      actorId: user.id,
+      actorRole: actorRole(user, duplicate),
+      type: "merged",
+      fromValue: duplicate.status,
+      toValue: "MergedDuplicate",
+      note: `Merged into ${survivor.trackingId}`,
+    } });
+    await tx.complaintTimelineEvent.create({ data: {
+      complaintId: survivor.id,
+      actorId: user.id,
+      actorRole: actorRole(user, duplicate),
+      type: "duplicate_merged",
+      note: `Duplicate ${duplicate.trackingId} was merged into this complaint.`,
+    } });
+    return { mergedIntoTrackingId: survivor.trackingId };
+  }, { timeout: 8_000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  return { status: "Merged (duplicate)" as const, ...result };
 }
 
 export async function escalateComplaint(user: SessionUser, trackingId: string) {

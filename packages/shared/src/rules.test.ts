@@ -41,4 +41,8 @@ describe("allowed transitions", () => {
     expect(isTransitionAllowed("Triaged", "Triaged", "Owner", "escalate")).toBe(true);
     expect(isTransitionAllowed("Triaged", "Triaged", "Admin", "admin_reassignment")).toBe(true);
   });
+
+  it("allows CCM to request more information before triage", () => {
+    expect(isTransitionAllowed("Submitted", "Needs info from student", "CCM member")).toBe(true);
+  });
 });

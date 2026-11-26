@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ComplaintListQuery, ComplaintRemarkRequest, ComplaintTransitionRequest, DelegateComplaintRequest, ForwardComplaintRequest, ShareComplaintRequest } from "@cmp3/shared";
-import { addComplaintRemark, delegateComplaint, escalateComplaint, forwardComplaint, getAttachmentDownloadUrl, getComplaintDetail, getComplaintIdentity, getComplaints, getDashboardSummary, getOwnershipOptions, reassignComplaintTask, shareComplaint, transitionComplaint } from "../api/complaints";
+import { addComplaintRemark, delegateComplaint, escalateComplaint, forwardComplaint, getAttachmentDownloadUrl, getComplaintDetail, getComplaintIdentity, getComplaints, getDashboardSummary, getOwnershipOptions, reassignComplaintTask, shareComplaint, transitionComplaint, getCcmQueue, getCcmMergeCandidates, getCcmRoutedMetadata, setCcmPriority, mergeComplaint, getMergedComplaintSummary } from "../api/complaints";
 
 export const complaintKeys = {
   all: ["complaints"] as const,
@@ -10,7 +10,59 @@ export const complaintKeys = {
   identity: (trackingId: string) => [...complaintKeys.all, "identity", trackingId] as const,
   ownershipOptions: (trackingId: string) => [...complaintKeys.all, "ownership-options", trackingId] as const,
   dashboard: () => ["dashboard", "summary"] as const,
+  ccmQueue: () => ["ccm", "queue"] as const,
+  ccmCandidates: (trackingId: string) => ["ccm", "merge-candidates", trackingId] as const,
+  ccmRoutedMetadata: () => ["ccm", "routed-metadata"] as const,
+  mergedSummary: (trackingId: string) => ["complaints", "merge-summary", trackingId] as const,
 };
+
+export function useMergedComplaintSummary(trackingId: string) {
+  return useQuery({ queryKey: complaintKeys.mergedSummary(trackingId), queryFn: ({ signal }) => getMergedComplaintSummary(trackingId, signal), enabled: trackingId.length > 0 });
+}
+
+export function useCcmQueue() {
+  return useQuery({ queryKey: complaintKeys.ccmQueue(), queryFn: ({ signal }) => getCcmQueue(signal) });
+}
+
+export function useCcmMergeCandidates(trackingId: string, enabled: boolean) {
+  return useQuery({ queryKey: complaintKeys.ccmCandidates(trackingId), queryFn: ({ signal }) => getCcmMergeCandidates(trackingId, signal), enabled: enabled && trackingId.length > 0 });
+}
+
+export function useCcmRoutedMetadata() {
+  return useQuery({ queryKey: complaintKeys.ccmRoutedMetadata(), queryFn: ({ signal }) => getCcmRoutedMetadata(signal) });
+}
+
+function useCcmMutation<TInput>(mutationFn: (input: TInput) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: complaintKeys.ccmQueue() }),
+        queryClient.invalidateQueries({ queryKey: ["ccm", "merge-candidates"] }),
+        queryClient.invalidateQueries({ queryKey: complaintKeys.ccmRoutedMetadata() }),
+        queryClient.invalidateQueries({ queryKey: complaintKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: complaintKeys.dashboard() }),
+      ]);
+    },
+  });
+}
+
+export function useSetCcmPriority(trackingId: string) {
+  return useCcmMutation<{ priority: "Low" | "Medium" | "High" | "Critical" }>(({ priority }) => setCcmPriority(trackingId, priority));
+}
+
+export function useMergeComplaint(trackingId: string) {
+  return useCcmMutation<{ survivorTrackingId: string }>(({ survivorTrackingId }) => mergeComplaint(trackingId, survivorTrackingId));
+}
+
+export function useCcmForwardComplaint(trackingId: string) {
+  return useCcmMutation<ForwardComplaintRequest>((input) => forwardComplaint(trackingId, input));
+}
+
+export function useCcmTransitionComplaint(trackingId: string) {
+  return useCcmMutation<ComplaintTransitionRequest>((input) => transitionComplaint(trackingId, input));
+}
 
 export function useDashboardSummary() {
   return useQuery({

@@ -6,10 +6,16 @@ import {
   attachmentConfirmResponseSchema,
   attachmentUploadResponseSchema,
   complaintDetailResponseSchema,
+  ccmQueueResponseSchema,
+  ccmMergeCandidatesResponseSchema,
+  ccmRoutedMetadataResponseSchema,
+  ccmTriageResponseSchema,
+  mergeComplaintResponseSchema,
   complaintIdentityResponseSchema,
   complaintListQuerySchema,
   complaintListResponseSchema,
   dashboardSummaryResponseSchema,
+  mergedComplaintSummaryResponseSchema,
   componentResolversResponseSchema,
   MOCK_USER_ROLE,
   selectableComponentsResponseSchema,
@@ -18,10 +24,11 @@ import { requireAuthenticated, requireSystemRole } from "../middleware/auth.js";
 import { requireCsrfToken } from "../middleware/csrf.js";
 import { AppError } from "../middleware/errors.js";
 import { confirmAttachmentUpload, requestAttachmentUpload } from "../services/attachments.js";
-import { getAttachmentDownload, getComplaintDetail, getComplaintIdentity, getDashboardSummary, listComplaints } from "../services/complaintReads.js";
+import { getAttachmentDownload, getComplaintDetail, getComplaintIdentity, getDashboardSummary, getMergedComplaintSummary, listComplaints } from "../services/complaintReads.js";
 import { getComponentResolvers, getSelectableComponents, submitComplaint } from "../services/submission.js";
 import { addComplaintRemark, applyComplaintTransition } from "../services/transitions.js";
-import { delegateComplaint, escalateComplaint, forwardComplaint, getOwnershipOptions, reassignComplaintTask, shareComplaint } from "../services/ownership.js";
+import { delegateComplaint, escalateComplaint, forwardComplaint, getOwnershipOptions, mergeComplaint, reassignComplaintTask, shareComplaint } from "../services/ownership.js";
+import { getCcmMergeCandidates, getCcmQueue, getCcmRoutedMetadata, setCcmPriority } from "../services/ccm.js";
 import type { SessionUser } from "../types/auth.js";
 
 export const complaintsRouter = Router();
@@ -55,6 +62,26 @@ const denyAdminComplaintContent: RequestHandler = (request, _response, next) => 
 
 complaintsRouter.use(requireAuthenticated);
 
+complaintsRouter.get("/ccm/queue", requireSystemRole("ccm"), async (request, response) => {
+  response.json({ data: ccmQueueResponseSchema.parse(await getCcmQueue(authenticatedUser(request))) });
+});
+
+complaintsRouter.get("/ccm/queue/:trackingId/merge-candidates", requireSystemRole("ccm"), async (request, response) => {
+  const params = complaintParamsSchema.safeParse(request.params);
+  if (!params.success) throw new AppError(400, "INVALID_COMPLAINT", "Invalid complaint");
+  response.json({ data: ccmMergeCandidatesResponseSchema.parse(await getCcmMergeCandidates(authenticatedUser(request), params.data.trackingId)) });
+});
+
+complaintsRouter.get("/ccm/routed-metadata", requireSystemRole("ccm"), async (request, response) => {
+  response.json({ data: ccmRoutedMetadataResponseSchema.parse(await getCcmRoutedMetadata(authenticatedUser(request))) });
+});
+
+complaintsRouter.post("/ccm/queue/:trackingId/triage", requireSystemRole("ccm"), requireCsrfToken, async (request, response) => {
+  const params = complaintParamsSchema.safeParse(request.params);
+  if (!params.success) throw new AppError(400, "INVALID_COMPLAINT", "Invalid complaint");
+  response.json({ data: ccmTriageResponseSchema.parse(await setCcmPriority(authenticatedUser(request), params.data.trackingId, request.body)) });
+});
+
 complaintsRouter.get("/dashboard/summary", async (request, response) => {
   const data = dashboardSummaryResponseSchema.parse(await getDashboardSummary(authenticatedUser(request)));
   response.json({ data });
@@ -79,6 +106,12 @@ complaintsRouter.get("/complaints/:trackingId/identity", denyAdminComplaintConte
   if (!params.success) throw new AppError(400, "INVALID_COMPLAINT", "Invalid complaint");
   const data = complaintIdentityResponseSchema.parse(await getComplaintIdentity(authenticatedUser(request), params.data.trackingId));
   response.json({ data });
+});
+
+complaintsRouter.get("/complaints/:trackingId/merge-status", denyAdminComplaintContent, async (request, response) => {
+  const params = complaintParamsSchema.safeParse(request.params);
+  if (!params.success) throw new AppError(400, "INVALID_COMPLAINT", "Invalid complaint");
+  response.json({ data: mergedComplaintSummaryResponseSchema.parse(await getMergedComplaintSummary(authenticatedUser(request), params.data.trackingId)) });
 });
 
 complaintsRouter.get("/complaints/:trackingId", denyAdminComplaintContent, async (request, response) => {
@@ -124,6 +157,12 @@ complaintsRouter.post("/complaints/:trackingId/forward", requireCsrfToken, async
   const params = complaintParamsSchema.safeParse(request.params);
   if (!params.success) throw new AppError(400, "INVALID_COMPLAINT", "Invalid complaint");
   response.json({ data: await forwardComplaint(authenticatedUser(request), params.data.trackingId, request.body) });
+});
+
+complaintsRouter.post("/complaints/:trackingId/merge", requireCsrfToken, async (request, response) => {
+  const params = complaintParamsSchema.safeParse(request.params);
+  if (!params.success) throw new AppError(400, "INVALID_COMPLAINT", "Invalid complaint");
+  response.json({ data: mergeComplaintResponseSchema.parse(await mergeComplaint(authenticatedUser(request), params.data.trackingId, request.body)) });
 });
 
 complaintsRouter.post("/complaints/:trackingId/escalate", requireCsrfToken, async (request, response) => {

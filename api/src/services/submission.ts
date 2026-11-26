@@ -213,6 +213,7 @@ export async function submitComplaint(user: SessionUser, input: unknown) {
         await tx.analyticsEvent.createMany({ data: [
           { name: "complaint_submitted", properties: { category: submission.category, attachment_count: submission.attachmentIds.length } },
           { name: "complaint_routed", properties: { method: component ? "direct" : "ccm" } },
+          ...(submission.flaggedAlreadyRaised ? [{ name: "duplicate_flagged", properties: { category: submission.category } }] : []),
         ] });
         return {
           ...complaint,

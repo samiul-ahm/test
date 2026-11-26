@@ -459,7 +459,7 @@ Append-only. Never updated or deleted.
 | ------------ | ----------- | ------------------------------------------------------------------ |
 | id           | uuid        | Primary key                                                        |
 | complaint_id | uuid        | References `complaints`                                            |
-| type         | enum        | status_changed, delegated, forwarded, escalated, shared, merged, owner_reassigned, priority_changed, resolved, reopened, appealed |
+| type         | enum        | status_changed, delegated, forwarded, escalated, shared, merged, duplicate_merged, owner_reassigned, priority_changed, resolved, reopened, appealed |
 | actor_id     | uuid        | References `users`. Internal audit only. Never returned by any API response |
 | actor_role   | text        | Role at time of action. The only actor field shown in the UI       |
 | from_value   | text        | Nullable                                                           |

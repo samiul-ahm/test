@@ -1,5 +1,5 @@
-import { Prisma, type ComplaintStatus as DbComplaintStatus } from "@prisma/client";
-import { ALLOWED_TRANSITIONS, COMPLAINT_STATUS, complaintListQuerySchema, type ComplaintStatus } from "@cmp3/shared";
+import { Prisma, type ComplaintStatus as DbComplaintStatus, type ComplaintTaskStatus as DbComplaintTaskStatus } from "@prisma/client";
+import { ALLOWED_TRANSITIONS, COMPLAINT_STATUS, complaintListQuerySchema, type ComplaintStatus, type ComplaintTaskStatus } from "@cmp3/shared";
 import { prisma } from "../db/client.js";
 import { getDownloadUrl } from "../integrations/storage.js";
 import { AppError } from "../middleware/errors.js";
@@ -25,8 +25,14 @@ function mapStatus(status: string): string {
   return values[status] ?? status;
 }
 
-function mapTaskStatus(status: string): string {
-  return status === "InProgress" ? "In progress" : status === "ResolutionProposed" ? "Resolution proposed" : status;
+const taskStatusLabels: Record<DbComplaintTaskStatus, ComplaintTaskStatus> = {
+  Assigned: "Assigned",
+  InProgress: "In progress",
+  ResolutionProposed: "Resolution proposed",
+};
+
+function mapTaskStatus(status: DbComplaintTaskStatus): ComplaintTaskStatus {
+  return taskStatusLabels[status];
 }
 
 function mapStatusToDb(status: ComplaintStatus): DbComplaintStatus {
@@ -204,6 +210,15 @@ export async function getComplaintDetail(user: SessionUser, trackingId: string) 
       owner: { select: { name: true } },
       component: { select: { name: true } },
       ownerComponent: { select: ownerRoleSelect },
+      mergedInto: {
+        select: {
+          trackingId: true,
+          status: true,
+          ownerUserId: true,
+          ownedByCcm: true,
+          ownerComponent: { select: ownerRoleSelect },
+        },
+      },
       timelineEvents: {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, type: true, actorRole: true, fromValue: true, toValue: true, note: true, createdAt: true },
@@ -269,6 +284,11 @@ export async function getComplaintDetail(user: SessionUser, trackingId: string) 
     canManageOwnership: access.canOwnerAct && access.roles.includes("Owner"),
     createdAt: row.createdAt.toISOString(),
     canRequestIdentity: access.canSeeIdentity,
+    mergedInto: row.mergedInto ? {
+      trackingId: row.mergedInto.trackingId,
+      status: mapStatus(row.mergedInto.status) as ComplaintStatus,
+      ownerRole: ownerDetails(row.mergedInto.ownedByCcm, row.mergedInto.ownerUserId, null, row.mergedInto.ownerComponent).ownerRole,
+    } : null,
     timeline: row.timelineEvents.map((event) => ({
       id: event.id,
       type: event.type,
@@ -315,6 +335,55 @@ export async function getComplaintDetail(user: SessionUser, trackingId: string) 
       };
     }),
     attachments: row.attachments,
+  };
+}
+
+export async function getMergedComplaintSummary(user: SessionUser, trackingId: string) {
+  if (user.systemRole === "admin") throw new AppError(403, "FORBIDDEN", "Admins cannot access complaint content");
+  const target = await prisma.complaint.findUnique({
+    where: { trackingId },
+    select: {
+      id: true,
+      trackingId: true,
+      status: true,
+      ownedByCcm: true,
+      ownerUserId: true,
+      ownerComponent: { select: { name: true, members: { select: { userId: true, title: true } } } },
+    },
+  });
+  if (!target) throw new AppError(404, "COMPLAINT_NOT_FOUND", "The complaint is unavailable");
+
+  let canReadSummary = false;
+  try {
+    await resolveComplaintAccess(user, target.id);
+    canReadSummary = true;
+  } catch (error) {
+    if (!(error instanceof AppError) || error.status !== 404) throw error;
+  }
+  if (!canReadSummary) {
+    const source = await prisma.complaint.findFirst({
+      where: { mergedIntoId: target.id, AND: [complaintListWhere(user)] },
+      select: { id: true },
+    });
+    canReadSummary = source !== null;
+  }
+  if (!canReadSummary) throw new AppError(404, "COMPLAINT_NOT_FOUND", "The complaint is unavailable");
+
+  const [tasks, resolution] = await Promise.all([
+    prisma.complaintTask.findMany({
+      where: { complaintId: target.id },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { status: true, component: { select: { name: true } } },
+    }),
+    prisma.complaint.findUniqueOrThrow({ where: { id: target.id }, select: { resolutionText: true } }),
+  ]);
+  const ownerMembership = target.ownerUserId ? target.ownerComponent?.members.find((member) => member.userId === target.ownerUserId) : undefined;
+  return {
+    trackingId: target.trackingId,
+    status: mapStatus(target.status) as ComplaintStatus,
+    ownerRole: target.ownedByCcm ? "CCM" : ownerMembership?.title ?? `${target.ownerComponent?.name ?? "Component"} owner`,
+    tasks: tasks.map((task) => ({ component: task.component.name, status: mapTaskStatus(task.status) })),
+    resolutionText: resolution.resolutionText,
   };
 }
 
